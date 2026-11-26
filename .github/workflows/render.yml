@@ -1,0 +1,54 @@
+name: Render video
+
+on:
+  push:
+    paths-ignore:
+      - '**.md'
+  workflow_dispatch:
+    inputs:
+      composition:
+        description: 'ID composition yang dirender (kosongkan untuk pakai bawaan)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSITION: ${{ github.event.inputs.composition || vars.COMPOSITION || 'KineticTypography' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Render
+        run: |
+          if [ -f src/index.ts ]; then ENTRY=src/index.ts; else ENTRY=index.ts; fi
+          echo "Entry: $ENTRY | Composition: $COMPOSITION"
+          mkdir -p out
+          npx remotion render "$ENTRY" "$COMPOSITION" out/video.mp4
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: out/video.mp4
+          compression-level: 0
+
+      - name: Publish release (unduhan langsung .mp4)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "render-${{ github.run_number }}" out/video.mp4 \
+            --title "Render #${{ github.run_number }} (${COMPOSITION})" \
+            --notes "Dirender dari commit ${{ github.sha }}"
+            
